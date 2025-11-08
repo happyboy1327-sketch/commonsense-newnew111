@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>상식 퀴즈</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { 
+    font-family: 'Noto Sans KR', sans-serif; 
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height:100vh; 
+    padding:20px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+  h1 { 
+    color:#fff; 
+    text-align:center; 
+    margin-bottom:20px; 
+    font-size:2em;
+    text-shadow:2px 2px 4px rgba(0,0,0,0.3);
+  }
+  #wrongCount {
+    position:fixed;
+    top:10px;
+    right:10px;
+    background:#fff;
+    padding:10px 15px;
+    border-radius:20px;
+    font-weight:bold;
+    color:#764ba2;
+    box-shadow:0 4px 6px rgba(0,0,0,0.1);
+  }
+  .timer {
+    font-size:2em;
+    font-weight:bold;
+    color:#fff;
+    text-align:center;
+    margin-bottom:20px;
+    text-shadow:2px 2px 4px rgba(0,0,0,0.3);
+  }
+  .quiz-container {
+    background:#fff;
+    padding:30px;
+    border-radius:20px;
+    box-shadow:0 10px 30px rgba(0,0,0,0.2);
+    max-width:700px;
+    width:100%;
+  }
+  .quiz-box {
+    font-size:1.3em;
+    font-weight:500;
+    margin-bottom:30px;
+    line-height:1.6;
+    color:#333;
+  }
+  .options {
+    display:flex;
+    flex-direction:column;
+    gap:15px;
+    margin-bottom:20px;
+  }
+  .options button {
+    padding:15px;
+    border:2px solid #667eea;
+    background:#fff;
+    border-radius:12px;
+    font-size:1.1em;
+    cursor:pointer;
+    transition:all 0.3s;
+    text-align:left;
+  }
+  .options button:hover:not(:disabled) {
+    background:#667eea;
+    color:#fff;
+    transform:translateY(-2px);
+    box-shadow:0 4px 8px rgba(102,126,234,0.3);
+  }
+  .options button.correct {
+    background:#10b981;
+    color:#fff;
+    border-color:#10b981;
+  }
+  .options button.wrong {
+    background:#ef4444;
+    color:#fff;
+    border-color:#ef4444;
+  }
+  .explanation {
+    background:#f3f4f6;
+    padding:20px;
+    border-radius:12px;
+    margin-top:20px;
+    line-height:1.6;
+    color:#374151;
+    white-space:pre-line;
+  }
+  .controls {
+    display:flex;
+    gap:10px;
+    margin-top:20px;
+    flex-wrap:wrap;
+  }
+  .controls button, #nextBtn {
+    padding:12px 24px;
+    border:none;
+    background:#667eea;
+    color:#fff;
+    border-radius:8px;
+    font-size:1em;
+    cursor:pointer;
+    transition:all 0.3s;
+    font-weight:600;
+  }
+  .controls button:hover, #nextBtn:hover {
+    background:#764ba2;
+    transform:translateY(-2px);
+    box-shadow:0 4px 8px rgba(118,75,162,0.3);
+  }
+  .hidden { display:none; }
+  hr {
+    margin:20px 0;
+    border:none;
+    border-top:2px solid #e5e7eb;
+  }
+
+  @media(max-width: 480px) {
+    body { padding: 5px; }
+    .quiz-container { padding: 15px; }
+    .quiz-box { font-size: 1em; }
+    .options button { padding: 10px; font-size: 0.95em; }
+    .timer { font-size: 1.5em; }
+    .controls button { padding: 8px 12px; font-size: 0.95em; }
+  }
+</style>
+</head>
+<body>
+<h1>상식 퀴즈</h1>
+<div id="wrongCount">오답: 0</div>
+<div class="timer" id="timer">12</div>
+<div class="quiz-container">
+  <div class="quiz-box" id="quizBox"></div>
+  <div class="options" id="options"></div>
+  <div class="explanation" id="explanation"></div>
+  <button id="nextBtn" class="hidden">다음 문제</button>
+  <hr>
+  <div class="controls">
+    <button id="reviewBtn">오답 복습</button>
+    <button id="testBtn" style="background:#f59e0b;">🧪 테스트: 내일로 변경</button>
+    <button id="forceGenBtn" style="background:#10b981;">🤖 강제 문제 생성</button>
+  </div>
+</div>
+
+<script>
+// 초기 문제 배열
+let quizzes = [
+  { question: '사계절 중 가장 추운 계절은 무엇일까요?', options: ['봄','여름','가을','겨울'], answer: 3, explanation: '겨울은 태양과의 거리가 상대적으로 멀고, 지구의 기울기로 인해 태양광이 적게 도달하므로 가장 추운 계절입니다.' },
+  { question: '태양계의 중심에 있는 항성은 무엇일까요?', options: ['지구','달','화성','태양'], answer: 3, explanation: '태양계의 중심에는 태양이 있으며, 중력으로 행성들이 공전하고 있습니다.' },
+  { question: '르네상스 시대의 대표적인 화가로 "모나리자"를 그린 사람은 누구일까요?', options: ['빈센트 반 고흐','레오나르도 다빈치','파블로 피카소','클로드 모네'], answer: 1, explanation: '레오나르도 다빈치(1452~1519)는 르네상스 시대의 대표적 화가이자 발명가로, 그의 대표작 "모나리자"는 세계적으로 유명하며 프랑스 루브르 박물관에 전시되어 있습니다.' },
+  { question: '중국의 만리장성은 무엇을 막기 위해 건설되었을까요?', options: ['자연재해', '이민자 유입', '북방 민족의 침입', '무역선 출입'], answer: 2, explanation: '만리장성은 고대 중국 여러 왕조가 북방 민족, 특히 흉노와 같은 유목민의 침입을 방어하기 위해 건설한 장대한 방어 시설입니다. 길이는 약 2만 km에 달합니다.' },
+  { question: '노벨상을 수여하는 나라는 어디일까요?', options: ['미국', '영국', '스웨덴', '프랑스'], answer: 2, explanation: '노벨상은 스웨덴의 과학자 알프레드 노벨의 유언에 따라 스웨덴 왕립 과학원과 노르웨이 노벨위원회가 분야별로 수여하며, 물리학, 화학, 생리의학, 문학, 평화, 경제학 분야가 있습니다.' }
+];
+
+// localStorage 관리
+const STORAGE_KEY = 'quizState_v2';
+let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+  allQuizzes: [...quizzes],
+  wrongs: [],
+  newQuizDate: null
+};
+
+// 요소
+const quizBox = document.getElementById('quizBox');
+const optionsDiv = document.getElementById('options');
+const explanationDiv = document.getElementById('explanation');
+const nextBtn = document.getElementById('nextBtn');
+const timerDiv = document.getElementById('timer');
+const reviewBtn = document.getElementById('reviewBtn');
+const wrongCountDiv = document.getElementById('wrongCount');
+
+let currentQuiz, timer, timeLeft;
+let quizOrder = [], quizIndex = 0;
+let reviewMode = false;
+let reviewOrder = [], reviewIndex = 0;
+
+// AI로 하루 신규문제 자동 생성
+async function addDailyNewQuizzes() {
+  const now = new Date();
+  const kstOffset = 9 * 60;
+  const kstTime = new Date(now.getTime() + (kstOffset + now.getTimezoneOffset()) * 60000);
+  const today = kstTime.toISOString().slice(0, 10);
+  
+  console.log('저장된 날짜:', state.newQuizDate);
+  console.log('오늘 날짜(KST):', today);
+  
+  if(state.newQuizDate === today) {
+    console.log('오늘 이미 문제가 추가되었습니다.');
+    return;
+  }
+  
+  console.log('AI가 새로운 문제를 생성 중...');
+  
+   try {
+    // Vercel Serverless Function 호출
+    const response = await fetch('/api/generate-quiz', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    });
+    
+    const data = await response.json();
+    console.log('API 응답:', data);
+    
+    if (!data.success) {
+      throw new Error(data.error || 'API 호출 실패');
+    }
+    
+    const newQuizzes = data.quizzes;
+    
+    newQuizzes.forEach(quiz => {
+      state.allQuizzes.push(quiz);
+    });
+    
+    state.newQuizDate = today;
+    saveState();
+    
+    console.log('새 문제 5개가 추가되었습니다!');
+    console.log('총 문제 수:', state.allQuizzes.length);
+    
+  } catch (error) {
+    console.error('문제 생성 실패:', error);
+    alert('문제 생성 실패: ' + error.message + '\n관리자에게 문의하세요.');
+  }
+}
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  wrongCountDiv.textContent = `오답: ${state.wrongs.length}`;
+}
+
+function shuffleQuizzes(pool) {
+  let arr = [...pool];
+  for(let i=arr.length-1;i>0;i--){
+    let j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+
+function showQuiz(quiz) {
+  currentQuiz = quiz;
+  quizBox.textContent = quiz.question;
+  optionsDiv.innerHTML = '';
+  explanationDiv.textContent = '';
+  nextBtn.classList.add('hidden');
+
+  quiz.options.forEach((opt,i)=>{
+    const btn = document.createElement('button');
+    btn.textContent = opt;
+    btn.onclick = ()=>checkAnswer(i,btn);
+    optionsDiv.appendChild(btn);
+  });
+
+  timeLeft = 12;
+  timerDiv.textContent = timeLeft;
+  clearInterval(timer);
+  timer = setInterval(()=>{
+    timeLeft--;
+    timerDiv.textContent = timeLeft;
+    if(timeLeft <=0){
+      clearInterval(timer);
+      checkAnswer(-1,null);
+    }
+  },1000);
+}
+
+function checkAnswer(selected, btn) {
+  clearInterval(timer);
+  optionsDiv.querySelectorAll('button').forEach((b,i)=>{
+    b.disabled = true;
+    if(i===currentQuiz.answer) b.classList.add('correct');
+    else if(i===selected && selected!==currentQuiz.answer) b.classList.add('wrong');
+  });
+
+  const correct = selected === currentQuiz.answer;
+  if(!correct){
+    if(!state.wrongs.find(q=>q.question===currentQuiz.question)){
+      state.wrongs.push(currentQuiz);
+    }
+  }
+
+  explanationDiv.textContent = `정답: ${currentQuiz.options[currentQuiz.answer]}\n${currentQuiz.explanation}`;
+  saveState();
+  nextBtn.classList.remove('hidden');
+}
+
+nextBtn.onclick = ()=>{
+  if(reviewMode){
+    reviewIndex++;
+    if(reviewIndex >= reviewOrder.length){
+      alert('오답 복습을 완료했습니다!');
+      reviewMode = false;
+      quizIndex = 0;
+      quizOrder = shuffleQuizzes(state.allQuizzes);
+      showQuiz(quizOrder[quizIndex]);
+    } else {
+      showQuiz(reviewOrder[reviewIndex]);
+    }
+  } else {
+    quizIndex++;
+    if(quizIndex >= quizOrder.length){
+      alert('모든 문제를 완료했습니다!');
+      quizIndex = 0;
+      quizOrder = shuffleQuizzes(state.allQuizzes);
+      showQuiz(quizOrder[quizIndex]);
+    } else {
+      showQuiz(quizOrder[quizIndex]);
+    }
+  }
+};
+
+reviewBtn.onclick = ()=>{
+  if(state.wrongs.length===0){
+    alert('오답이 없습니다.');
+    return;
+  }
+  reviewMode = true;
+  reviewOrder = shuffleQuizzes(state.wrongs);
+  reviewIndex = 0;
+  showQuiz(reviewOrder[reviewIndex]);
+};
+
+// 테스트: 날짜를 어제로 변경
+document.getElementById('testBtn').onclick = ()=>{
+  const now = new Date();
+  const kstOffset = 9 * 60;
+  const kstTime = new Date(now.getTime() + (kstOffset + now.getTimezoneOffset()) * 60000);
+  const yesterday = new Date(kstTime);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayStr = yesterday.toISOString().slice(0, 10);
+  
+  state.newQuizDate = yesterdayStr;
+  saveState();
+  
+  alert(`날짜를 어제(${yesterdayStr})로 변경했습니다.\n페이지를 새로고침하면 AI가 새 문제를 생성합니다!`);
+};
+
+// 테스트: 강제로 문제 생성
+document.getElementById('forceGenBtn').onclick = async ()=>{
+  const btn = document.getElementById('forceGenBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ 생성 중...';
+  
+  try {
+    const oldDate = state.newQuizDate;
+    state.newQuizDate = '2020-01-01';
+    await addDailyNewQuizzes();
+    
+    quizOrder = shuffleQuizzes(state.allQuizzes);
+    showQuiz(quizOrder[0]);
+    
+    alert(`✅ 새 문제 5개가 추가되었습니다!\n총 문제 수: ${state.allQuizzes.length}`);
+  } catch(error) {
+    alert('❌ 문제 생성 실패: ' + error.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🤖 강제 문제 생성';
+  }
+};
+
+// 초기 실행
+(async function init() {
+  await addDailyNewQuizzes();
+  quizOrder = shuffleQuizzes(state.allQuizzes);
+  showQuiz(quizOrder[quizIndex]);
+  saveState();
+})();
+</script>
+</body>
+</html>
